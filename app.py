@@ -155,7 +155,6 @@ def receipt():
     if not match:
         abort(404)
     cid = int(match.group(1))
-    authorised_claim(cid)  # a receipt follows the same rule as its claim
     return send_from_directory(RECEIPTS_DIR, f"claim-{cid}.txt")
 
 
