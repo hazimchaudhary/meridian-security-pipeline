@@ -1,62 +1,51 @@
-# Meridian Expenses — Python / Flask
+# Meridian Expenses: automated security testing pipeline
 
-Issued for **CCT MSc Cybersecurity (Sep 2026 intake)**, Secure Programming and Scripting, **CA1 (40%)**.
+A small Flask expense-claim portal (a CCT teaching application) with a CI pipeline
+that blocks insecure changes. All data is fabricated. Run it on localhost only.
 
-> ## ⚠️ This application is deliberately insecure
-> It is a teaching artefact. It contains multiple serious, exploitable security
-> defects **on purpose**. Do not deploy it, do not put it on a public network,
-> and do not reuse any of this code in real work.
->
-> It binds to **127.0.0.1 only**. Keep it that way.
->
-> All data in it is fabricated. No real person, account or payment appears here.
-
-## What it is
-
-A small staff expense-claim portal: staff sign in, submit claims, view their own
-claims and download receipts. Finance and admin roles exist. It is about the size
-of a real internal tool that nobody security-reviewed.
-
-## Running it
+## Run the app
 
 ```
-python3 -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+.venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py          # creates expenses.db and sample receipts
-python app.py           # http://127.0.0.1:5000
+python seed.py
+set MERIDIAN_SECRET_KEY=<any long random value>   # Linux/macOS: export ...
+python app.py                      # http://127.0.0.1:5000
 ```
 
-Sample accounts (the passwords are weak on purpose):
+## Run the checks
 
-| Username | Password | Role |
+```
+pip install -r requirements-dev.txt bandit==1.9.4 pip-audit==2.10.1
+bandit -r . -x ./tests,./.venv --severity-level medium --confidence-level low
+pip-audit -r requirements.txt
+pytest tests/security
+```
+
+## What fails a build
+
+| Check | Fails the build | Warns only |
 |---|---|---|
-| `jdoe` | `password1` | staff |
-| `rsmith` | `letmein` | staff |
-| `achen` | `Summer2026` | finance |
-| `admin` | `admin` | admin |
+| Gitleaks | Any finding, anywhere in history | Nothing |
+| Bandit | Severity medium or higher, at any confidence | Everything else (`bandit.json` artifact) |
+| pip-audit | Any known vulnerability in `requirements.txt` | Test-only dependencies |
+| Custom tests | Any failure | Nothing |
 
-## Your task
+## Custom tests
 
-The brief is the authority — this file only tells you how to run the thing. In
-summary you must identify **at least six distinct security vulnerabilities**,
-demonstrate each one, classify it, assess its impact, and fix it.
+- `tests/security/test_access_policy.py`: every principal against every resource,
+  generated from `policy.json`. A route with no policy entry fails the build.
+- `tests/security/test_business_rules.py`: claim amount limits (including
+  Hypothesis property tests), server-controlled fields, list isolation, CSV
+  formula injection and export month filtering.
 
-Two things students routinely lose marks on:
+Set `APP_DIR` to point the tests at another version of the application.
 
-- **Six distinct vulnerabilities, not six instances of one.** Three injectable
-  parameters in the same query pattern is one vulnerability found three times.
-- **A proof-of-concept is required.** "This looks vulnerable to X" scores far
-  below a request, a response and a screenshot showing X actually happening.
+## Known gaps
 
-## Rules of engagement
-
-Test **only** this application, **only** on your own machine, **only** on
-localhost. Nothing here authorises you to test any CCT system, any third-party
-site, or anything else. Doing so is a disciplinary matter and, under the Criminal
-Justice (Offences Relating to Information Systems) Act 2017, potentially a
-criminal one.
-
-## Declaring AI use
-
-The AI Fluency declaration table in the brief is compulsory. Using a tool to help
-find or explain a vulnerability is permitted; not declaring it is not.
+- No CSRF tokens (only `SameSite=Lax` cookies).
+- No login rate limiting; sample passwords are weak on purpose.
+- Roles are cached in the session until sign-out.
+- Bandit does not scan the Jinja templates, and no test checks output escaping.
+- No dynamic (DAST) scan.
