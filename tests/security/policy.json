@@ -1,0 +1,35 @@
+{
+  "_comment": "Access-control policy for Meridian Expenses. Written from business rules, not from the code. 'allow' lists who may use the resource; every other principal must be refused. Claim 1 belongs to staff_a (jdoe). Claim 4 belongs to finance (achen). 'secret' is text that must never appear in a refused response.",
+  "principals": ["anon", "staff_a", "staff_b", "finance", "admin"],
+  "resources": [
+    {"id": "own-claim-list", "endpoint": "index", "method": "GET", "path": "/",
+     "allow": ["staff_a", "staff_b", "finance", "admin"], "secret": "Aer Lingus"},
+
+    {"id": "staff-a-claim", "endpoint": "claim", "method": "GET", "path": "/claim/1",
+     "allow": ["staff_a", "finance", "admin"], "secret": "Dublin Coach"},
+
+    {"id": "finance-claim", "endpoint": "claim", "method": "GET", "path": "/claim/4",
+     "allow": ["finance", "admin"], "secret": "Hotel Riu"},
+
+    {"id": "staff-a-receipt", "endpoint": "receipt", "method": "GET", "path": "/receipt?f=claim-1.txt",
+     "allow": ["staff_a", "finance", "admin"], "secret": "receipt for claim 1"},
+
+    {"id": "finance-receipt", "endpoint": "receipt", "method": "GET", "path": "/receipt?f=claim-4.txt",
+     "allow": ["finance", "admin"], "secret": "receipt for claim 4"},
+
+    {"id": "export-all-claims", "endpoint": "export", "method": "GET", "path": "/export?month=2026-09",
+     "allow": ["finance", "admin"], "secret": "Dublin Coach"},
+
+    {"id": "user-list", "endpoint": "admin_users", "method": "GET", "path": "/admin/users",
+     "allow": ["admin"], "secret": "rsmith"},
+
+    {"id": "create-claim", "endpoint": "new_claim", "method": "POST", "path": "/claim/new",
+     "data": {"merchant": "Policy Test", "amount": "10.00", "note": "x"},
+     "allow": ["staff_a", "staff_b", "finance", "admin"]},
+
+    {"id": "set-preferences", "endpoint": "prefs", "method": "POST", "path": "/prefs",
+     "data": {"theme": "dark"},
+     "allow": ["staff_a", "staff_b", "finance", "admin"]}
+  ],
+  "public_endpoints": ["login", "logout", "static"]
+}
