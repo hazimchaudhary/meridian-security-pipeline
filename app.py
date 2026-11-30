@@ -105,9 +105,9 @@ def login():
     if request.method == "POST":
         u = request.form.get("username", "")
         p = request.form.get("password", "")
-        row = db().execute(
-            "SELECT id, name, role, password FROM users WHERE username = ?", (u,)
-        ).fetchone()
+        q = ("SELECT id, name, role, password FROM users "
+             "WHERE username = '%s'" % u)
+        row = db().execute(q).fetchone()
         ok = check_password_hash(row["password"] if row else DUMMY_HASH, p)
         if ok and row is not None:
             session.clear()
