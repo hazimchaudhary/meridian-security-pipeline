@@ -1,0 +1,98 @@
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"   # weekly: new advisories arrive without any code change
+  workflow_dispatch:
+
+# Least privilege: the job token can only read the repository.
+permissions:
+  contents: read
+
+# Third-party actions are pinned to full commit SHAs, because tags can be moved.
+jobs:
+  secrets:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # full history, so removed secrets are still found
+          persist-credentials: false
+      - name: Install Gitleaks (checksum verified)
+        env:
+          VERSION: "8.30.1"
+          SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+      - name: GATE - any secret fails the build
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose .'
+
+  sast:
+    name: SAST (Bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install bandit==1.9.4
+      - name: WARN - full report of every severity (never fails)
+        run: bandit -r . -x ./tests,./.venv -f json -o bandit.json --exit-zero
+      - name: GATE - medium or higher severity fails the build, at any confidence
+        run: bandit -r . -x ./tests,./.venv --severity-level medium --confidence-level low
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bandit-report
+          path: bandit.json
+
+  sca:
+    name: SCA (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install pip-audit==2.10.1
+      - name: GATE - any known vulnerability in a runtime dependency fails the build
+        run: pip-audit -r requirements.txt --progress-spinner off
+      - name: Software bill of materials (CycloneDX)
+        if: always()
+        run: pip-audit -r requirements.txt --progress-spinner off -f cyclonedx-json -o sbom.json || true
+      - name: WARN - audit test-only dependencies (never fails)
+        if: always()
+        run: pip-audit -r requirements-dev.txt --progress-spinner off || echo "::warning::advisory in a test-only dependency"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sbom
+          path: sbom.json
+
+  policy-tests:
+    name: Custom security tests (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: GATE - any broken access or business rule fails the build
+        run: pytest tests/security -v -p no:cacheprovider
